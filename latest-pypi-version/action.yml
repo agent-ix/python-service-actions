@@ -45,9 +45,12 @@ runs:
         python-version: ${{ inputs.python-version }}
 
     - name: Set up Poetry
-      uses: abatilo/actions-poetry@v3
-      with:
-        poetry-version: 2.3.1
+      shell: bash
+      run: |
+        poetry_env=$(mktemp -d "$RUNNER_TEMP/agent-ix-poetry.XXXXXXXX")
+        python3 -m venv "$poetry_env"
+        "$poetry_env/bin/python" -m pip install 'poetry==2.3.1'
+        printf '%s\n' "$poetry_env/bin" >> "$GITHUB_PATH"
 
     - name: Install tools for versioning and parsing
       shell: bash
