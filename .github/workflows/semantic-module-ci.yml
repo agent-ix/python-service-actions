@@ -21,10 +21,15 @@ on:
         type: string
         default: "22"
       quire-cli-version:
-        description: "npm version or dist-tag of @agent-ix/quire-cli put on PATH for engine-backed tests"
+        description: "npm version or dist-tag of @agent-ix/quire-cli put on PATH, or empty to disable"
         required: false
         type: string
         default: "latest"
+      quire-python-version:
+        description: "Exact version of the Quire wheel for tests that import quire"
+        required: false
+        type: string
+        default: ""
       extra_index_url:
         description: "internal-pypi index URL (quire and other internal packages)"
         required: true
@@ -51,9 +56,12 @@ jobs:
           python-version: ${{ inputs.python-version }}
 
       - name: Set up Poetry
-        uses: abatilo/actions-poetry@v3
-        with:
-          poetry-version: 2.3.1
+        shell: bash
+        run: |
+          poetry_env=$(mktemp -d "$RUNNER_TEMP/agent-ix-poetry.XXXXXXXX")
+          python3 -m venv "$poetry_env"
+          "$poetry_env/bin/python" -m pip install 'poetry==2.3.1'
+          printf '%s\n' "$poetry_env/bin" >> "$GITHUB_PATH"
 
       - name: Configure internal PyPI
         shell: bash
@@ -69,6 +77,35 @@ jobs:
       - name: Install Python dependencies
         shell: bash
         run: poetry install --no-interaction
+
+      - name: Install pinned Quire Python wheel
+        if: inputs.quire-python-version != ''
+        shell: bash
+        env:
+          EXTRA_INDEX_URL: ${{ inputs.extra_index_url }}
+          GCP_KEY: ${{ secrets.GCP_KEY }}
+          QUIRE_PYTHON_VERSION: ${{ inputs.quire-python-version }}
+        run: |
+          set -euo pipefail
+          index_host=${EXTRA_INDEX_URL#https://}
+          index_host=${index_host%%/*}
+          if [[ $EXTRA_INDEX_URL != https://* || ! $index_host =~ ^[a-z0-9-]+-python\.pkg\.dev$ ]]; then
+            echo 'Quire requires the existing credential-free Artifact Registry HTTPS index.' >&2
+            exit 1
+          fi
+          if [[ ! $QUIRE_PYTHON_VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ || -z $GCP_KEY ]]; then
+            echo 'Quire requires an exact release version and the configured GCP key.' >&2
+            exit 1
+          fi
+          KEY64=$(printf '%s' "$GCP_KEY" | base64 -w 0)
+          echo "::add-mask::$KEY64"
+          netrc_file=$(mktemp "$RUNNER_TEMP/agent-ix-quire-netrc.XXXXXXXX")
+          trap 'rm -f "$netrc_file"' EXIT
+          printf 'machine %s login _json_key_base64 password %s\n' "$index_host" "$KEY64" > "$netrc_file"
+          NETRC="$netrc_file" PIP_CONFIG_FILE=/dev/null poetry run python -m pip --isolated install \
+            --index-url "$EXTRA_INDEX_URL" --only-binary=:all: --no-deps \
+            "quire==$QUIRE_PYTHON_VERSION"
+          poetry run python -c 'import quire'
 
       # registry-url + scope make setup-node write an npmrc and export
       # NPM_CONFIG_USERCONFIG, so `npm ci` authenticates from any directory the
@@ -91,6 +128,7 @@ jobs:
       # --@agent-ix:registry overrides the GitHub Packages scope that setup-node
       # wrote above, so no token is needed.
       - name: Install quire CLI
+        if: inputs.quire-cli-version != ''
         shell: bash
         env:
           QUIRE_CLI_VERSION: ${{ inputs.quire-cli-version }}
@@ -140,9 +178,12 @@ jobs:
           python-version: ${{ inputs.python-version }}
 
       - name: Set up Poetry
-        uses: abatilo/actions-poetry@v3
-        with:
-          poetry-version: 2.3.1
+        shell: bash
+        run: |
+          poetry_env=$(mktemp -d "$RUNNER_TEMP/agent-ix-poetry.XXXXXXXX")
+          python3 -m venv "$poetry_env"
+          "$poetry_env/bin/python" -m pip install 'poetry==2.3.1'
+          printf '%s\n' "$poetry_env/bin" >> "$GITHUB_PATH"
 
       - name: Configure internal PyPI
         shell: bash
@@ -189,9 +230,12 @@ jobs:
           python-version: ${{ inputs.python-version }}
 
       - name: Set up Poetry
-        uses: abatilo/actions-poetry@v3
-        with:
-          poetry-version: 2.3.1
+        shell: bash
+        run: |
+          poetry_env=$(mktemp -d "$RUNNER_TEMP/agent-ix-poetry.XXXXXXXX")
+          python3 -m venv "$poetry_env"
+          "$poetry_env/bin/python" -m pip install 'poetry==2.3.1'
+          printf '%s\n' "$poetry_env/bin" >> "$GITHUB_PATH"
 
       - name: Configure internal PyPI
         shell: bash
@@ -225,9 +269,12 @@ jobs:
           python-version: ${{ inputs.python-version }}
 
       - name: Set up Poetry
-        uses: abatilo/actions-poetry@v3
-        with:
-          poetry-version: 2.3.1
+        shell: bash
+        run: |
+          poetry_env=$(mktemp -d "$RUNNER_TEMP/agent-ix-poetry.XXXXXXXX")
+          python3 -m venv "$poetry_env"
+          "$poetry_env/bin/python" -m pip install 'poetry==2.3.1'
+          printf '%s\n' "$poetry_env/bin" >> "$GITHUB_PATH"
 
       - name: Configure internal PyPI
         shell: bash
