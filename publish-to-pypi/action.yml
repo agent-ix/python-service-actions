@@ -2,11 +2,8 @@ name: Publish to PyPI-compatible registry
 description: Reusable workflow to build and publish Python packages.
 
 inputs:
-  username:
-    description: "Username for the PyPI repository"
-    required: true
-  password:
-    description: "Password for the PyPI repository (e.g. base64-encoded key for GAR)"
+  gcp_key:
+    description: "Google Cloud service account JSON key for Artifact Registry. Pass the secret itself; this action encodes it and masks the encoded form."
     required: true
   registry_url:
     description: "URL of the PyPI repository (e.g. https://<region>-python.pkg.dev/...)"
@@ -22,6 +19,23 @@ inputs:
 runs:
   using: "composite"
   steps:
+    # The encoded key is a new value the runner does not know as a secret. It is
+    # registered as a mask here, before any later step can print it.
+    - name: Prepare registry credential
+      id: credential
+      shell: bash
+      env:
+        GCP_KEY: ${{ inputs.gcp_key }}
+      run: |
+        set -euo pipefail
+        if [ -z "$GCP_KEY" ]; then
+          echo "gcp_key is empty. Pass the service account key secret as gcp_key." >&2
+          exit 1
+        fi
+        KEY64=$(printf '%s' "$GCP_KEY" | base64 -w 0)
+        echo "::add-mask::$KEY64"
+        echo "key64=$KEY64" >> "$GITHUB_OUTPUT"
+
     - name: Checkout code
       uses: actions/checkout@v5
       with:
@@ -41,10 +55,9 @@ runs:
     - name: Configure Poetry Auth
       shell: bash
       env:
-        PYPI_USERNAME: ${{ inputs.username }}
-        PYPI_PASSWORD: ${{ inputs.password }}
+        PYPI_PASSWORD: ${{ steps.credential.outputs.key64 }}
       run: |
-        poetry config http-basic.internal-pypi "$PYPI_USERNAME" "$PYPI_PASSWORD"
+        poetry config http-basic.internal-pypi _json_key_base64 "$PYPI_PASSWORD"
 
     - name: Install dependencies
       shell: bash
@@ -55,8 +68,6 @@ runs:
       id: get_version
       uses: agent-ix/python-service-actions/latest-pypi-version@main
       with:
-        username: ${{ inputs.username }}
-        password: ${{ inputs.password }}
         registry_url: ${{ inputs.registry_url }}
 
     - name: Build package
@@ -75,13 +86,15 @@ runs:
     - name: Publish to PyPI-compatible registry
       id: upload
       shell: bash
+      env:
+        TWINE_USERNAME: _json_key_base64
+        TWINE_PASSWORD: ${{ steps.credential.outputs.key64 }}
+        TWINE_REPOSITORY_URL: ${{ inputs.registry_url }}
       run: |
         set +e
         twine upload \
+          --non-interactive \
           --verbose \
-          --username "${{ inputs.username }}" \
-          --password "${{ inputs.password }}" \
-          --repository-url "${{ inputs.registry_url }}" \
           dist/* 2>&1 | tee twine_output.txt
         EXIT_CODE=$?
         set -e
