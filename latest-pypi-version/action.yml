@@ -8,12 +8,6 @@ inputs:
   registry_url:
     description: "GAR PyPI repo URL (e.g. https://us-central1-python.pkg.dev/my-proj/my-repo/)"
     required: true
-  username:
-    description: "Username for Basic Auth (e.g. _json_key_base64)"
-    required: true
-  password:
-    description: "Password for Basic Auth (e.g. base64-encoded JSON key)"
-    required: true
   python-version:
     description: "Python version to use"
     required: false
