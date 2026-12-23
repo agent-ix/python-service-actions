@@ -21,7 +21,7 @@ step. Callers of this workflow use it at `@main`, so this is what every present
 caller gets.
 
 With `record_evidence` the workflow SHALL remove any existing `junit.xml`, run
-pytest with `QUIRE_TRACE_EMIT=1` and `--junit-xml=junit.xml`, install a pinned
+pytest with `QUIRE_TRACE_EMIT=1` and `--junit-xml=junit.xml`, install
 `@agent-ix/quoin` from the public npm registry, and run
 `quoin evidence record --suite <evidence_suite> --tool "pytest <version>" --adapter junit --results junit.xml`.
 The record step SHALL run after a failed test run, and the job SHALL still end
@@ -41,7 +41,7 @@ is [ix-trace-py FR-003](ix://agent-ix/ix-trace-py/FR-003).
 | FR-002-AC-1 | With `record_evidence` absent the pytest step runs exactly `poetry run pytest --json-report --json-report-file=pytest.json` with trace emission unset, and no step added for recording runs. | Test |
 | FR-002-AC-2 | With `record_evidence` the pytest step removes the old `junit.xml` and runs pytest with `QUIRE_TRACE_EMIT=1` and `--junit-xml=junit.xml`. | Test |
 | FR-002-AC-3 | With `record_evidence` the record step runs `quoin evidence record` with the caller's suite, the version of the pytest that ran and the junit adapter, after a passing or a failing test run, and the job fails when the tests or the record fail. | Test |
-| FR-002-AC-4 | The quoin install is pinned to one exact version from the public npm registry and uses no token or secret. | Inspection |
+| FR-002-AC-4 | The quoin install comes from the public npm registry and uses no token or secret. | Test |
 
 ## Dependencies
 

@@ -32,8 +32,10 @@ class LibCiEvidence(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             log = root / "calls.log"
-            for tool in ("poetry", "quoin"):
-                stub = root / tool
+            installed = root / "quoin-cli/bin/quoin"
+            installed.parent.mkdir(parents=True)
+            for stub in (root / "poetry", root / "quoin", root / "npm", installed):
+                tool = stub.name
                 stub.write_text(
                     "#!/bin/sh\n"
                     f'echo "{tool} $* emit=${{QUIRE_TRACE_EMIT-unset}}'
@@ -71,6 +73,28 @@ class LibCiEvidence(unittest.TestCase):
             self.assertEqual(calls, [f"poetry {ORIGINAL_ARGS} emit=unset stale=yes"])
         for name in ("Install quoin", "Record evidence", "Upload evidence records"):
             self.assertIn(GUARD, step(name))
+
+    def test_the_switch_is_the_input_and_a_failed_run_is_not_the_end(self):
+        """Trace: FR-002-AC-1, FR-002-AC-3"""
+        pytest_step = step("Run pytest and generate JSON report")
+        self.assertIn(
+            "RECORD_EVIDENCE: ${{ inputs.record_evidence }}\n", pytest_step
+        )
+        self.assertIn("continue-on-error: true\n", pytest_step)
+
+    def test_quoin_comes_from_the_public_registry_without_a_secret(self):
+        """Trace: FR-002-AC-4"""
+        result, calls = self.run_step(
+            "Install quoin", {"RUNNER_TEMP": ".", "GITHUB_PATH": "github_path"}
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        installs = [call for call in calls if call.startswith("npm install ")]
+        self.assertEqual(len(installs), 1, calls)
+        self.assertIn(" --registry=https://registry.npmjs.org/ ", installs[0])
+        self.assertIn(
+            " --@agent-ix:registry=https://registry.npmjs.org/ ", installs[0]
+        )
+        self.assertNotIn("secrets.", step("Install quoin"))
 
     def test_recording_run_emits_traces_into_a_fresh_junit_file(self):
         """Trace: FR-002-AC-2"""
