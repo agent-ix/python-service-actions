@@ -11,3 +11,4 @@ okf_version: "0.1"
 * [Spec](./spec.md)
 
 * [Cloud-authenticated Quire lock refresh](./functional/FR-001-cloud-quire-lock-refresh.md)
+* [Opt-in evidence recording in the library CI workflow](./functional/FR-002-lib-ci-evidence-recording.md)
