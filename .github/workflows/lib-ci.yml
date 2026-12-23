@@ -13,6 +13,20 @@ on:
         required: false
         type: string
         default: ""
+      record_evidence:
+        description: >-
+          Record the pytest run with quoin. The job installs a pinned quoin itself.
+          The caller needs ix-trace-py as a dependency, junit_family = "xunit1" in
+          its pytest configuration, and a suite registry at
+          spec/evidence/suites.md declaring evidence_suite.
+        required: false
+        type: boolean
+        default: false
+      evidence_suite:
+        description: "Suite id in spec/evidence/suites.md to record under, when record_evidence is true"
+        required: false
+        type: string
+        default: "SUITE-001"
     secrets:
       GCP_KEY:
         description: "GCP service account JSON key for internal PyPI auth"
@@ -63,9 +77,17 @@ jobs:
         id: run_pytest
         shell: bash
         continue-on-error: true
+        env:
+          RECORD_EVIDENCE: ${{ inputs.record_evidence }}
         run: |
           set -o pipefail
-          poetry run pytest --json-report --json-report-file=pytest.json
+          junit_args=()
+          if [[ $RECORD_EVIDENCE == true ]]; then
+            rm -f junit.xml
+            export QUIRE_TRACE_EMIT=1
+            junit_args=(--junit-xml=junit.xml)
+          fi
+          poetry run pytest --json-report --json-report-file=pytest.json "${junit_args[@]}"
 
       - name: Upload pytest JSON report
         if: always() && hashFiles('pytest.json') != ''
@@ -79,6 +101,37 @@ jobs:
         uses: agent-ix/pytest-summary@v1
         with:
           report-path: pytest.json
+
+      - name: Install quoin
+        if: ${{ !cancelled() && inputs.record_evidence && steps.run_pytest.outcome != 'skipped' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install -g --prefix "$RUNNER_TEMP/quoin-cli" --ignore-scripts --no-audit --no-fund \
+            --registry=https://registry.npmjs.org/ \
+            --@agent-ix:registry=https://registry.npmjs.org/ \
+            "@agent-ix/quoin@0.53.0"
+          echo "$RUNNER_TEMP/quoin-cli/bin" >> "$GITHUB_PATH"
+          # A fresh runner has no modules, and quoin records nothing without them.
+          "$RUNNER_TEMP/quoin-cli/bin/quoin" module ensure-defaults
+
+      - name: Record evidence
+        if: ${{ !cancelled() && inputs.record_evidence && steps.run_pytest.outcome != 'skipped' }}
+        shell: bash
+        env:
+          EVIDENCE_SUITE: ${{ inputs.evidence_suite }}
+        run: |
+          set -euo pipefail
+          pytest_version=$(poetry run pytest --version)
+          quoin evidence record --suite "$EVIDENCE_SUITE" --tool "$pytest_version" \
+            --adapter junit --results junit.xml
+
+      - name: Upload evidence records
+        if: ${{ !cancelled() && inputs.record_evidence && steps.run_pytest.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: evidence
+          path: spec/evidence
 
       - name: Fail if pytest failed
         if: steps.run_pytest.outcome != 'success'
