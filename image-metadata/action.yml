@@ -23,6 +23,10 @@ inputs:
     description: "Python version to use"
     required: false
     default: "3.13"
+  publish_latest:
+    description: "Tag the image of a git tag as latest too (true or false)"
+    required: false
+    default: "true"
 
 outputs:
   version:
@@ -46,9 +50,12 @@ runs:
         python-version: ${{ inputs.python-version }}
 
     - name: Set up Poetry
-      uses: abatilo/actions-poetry@v3
-      with:
-        poetry-version: 2.3.1
+      shell: bash
+      run: |
+        poetry_env=$(mktemp -d "$RUNNER_TEMP/agent-ix-poetry.XXXXXXXX")
+        python3 -m venv "$poetry_env"
+        "$poetry_env/bin/python" -m pip install 'poetry==2.3.1'
+        printf '%s\n' "$poetry_env/bin" >> "$GITHUB_PATH"
 
     - name: Install tools for versioning and parsing
       shell: bash
@@ -80,5 +87,5 @@ runs:
         tag_prefix: ${{ inputs.tag_prefix }}
         GITHUB_TOKEN: ${{ inputs.GITHUB_TOKEN }}
         # Every pushed git tag is a release — auto-publish `:latest` alongside
-        # the versioned tag. No per-service config required.
-        is_release: ${{ github.ref_type == 'tag' }}
+        # the versioned tag, unless the caller turns that off.
+        is_release: ${{ github.ref_type == 'tag' && inputs.publish_latest == 'true' }}
